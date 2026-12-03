@@ -83,6 +83,6 @@ class repos::zabbix {
     }
   }
 
-  # Коллектор задаёт порядок, если агент объявлен в каталоге отдельным модулем.
-  Exec['install_zabbix_repo'] -> Package <| title == 'zabbix-agent2' |>
+  # Агент ждёт завершения настройки репозитория, включая установку локального .repo.
+  Class['repos::zabbix'] -> Package <| title == 'zabbix-agent2' |>
 }
