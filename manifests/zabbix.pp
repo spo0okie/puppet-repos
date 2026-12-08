@@ -1,4 +1,4 @@
-# Настраивает репозиторий Zabbix до установки пакета агента из другого класса.
+# Настраивает репозиторий Zabbix для текущего выпуска ОС.
 class repos::zabbix {
   $matrix = {
     'Debian' => { '13' => '7.4', '12' => '7.2', '11' => '7.2', '10' => '7.0', '9'  => '6.0', },
@@ -21,6 +21,11 @@ class repos::zabbix {
     'Debian','Ubuntu': {
       $pkg = "zabbix-release_latest_${ver}+${os_lc}${release}_all.deb"
 
+      # Проверяем индекс main для нужного выпуска ОС. В новых deb URL содержит /stable/.
+      $codename = $facts['os']['distro']['codename']
+      $repo_url = "https://repo.zabbix.com/zabbix/${ver}"
+      $index_check = "LC_ALL=C apt-cache policy | grep -F -e ' ${repo_url}/${os_lc} ${codename}/main ' -e ' ${repo_url}/stable/${os_lc} ${codename}/main ' >/dev/null"
+
       file { "/tmp/${pkg}":
         source => "puppet:///modules/repos/zabbix/${pkg}",
       }
@@ -28,10 +33,10 @@ class repos::zabbix {
         # При смене ОС принимаем конфигурацию репозитория из deb без вопросов dpkg.
         # Восстанавливаем также отсутствующие конфигурационные файлы этого пакета.
         # confask вместе с confnew заменяет изменённые конфиги и при той же версии deb.
-        # Ошибки загрузки индексов и отсутствие агента должны прерывать настройку репозитория.
-        command  => "dpkg --force-confask --force-confnew --force-confmiss -i /tmp/${pkg} && apt-get -o APT::Update::Error-Mode=any update && apt-cache show zabbix-agent2 >/dev/null",
+        # После обновления APT проверяем, что индекс репозитория доступен.
+        command  => "dpkg --force-confask --force-confnew --force-confmiss -i /tmp/${pkg} && apt-get -o APT::Update::Error-Mode=any update && ${index_check}",
         # После apt remove версия остаётся в dpkg; сверяем статус и версию с нужным deb.
-        unless   => "test \"$(dpkg-query -W -f='\${Status} \${Version}' zabbix-release)\" = \"install ok installed $(dpkg-deb -f /tmp/${pkg} Version)\" && apt-cache show zabbix-agent2 >/dev/null 2>&1",
+        unless   => "test \"$(dpkg-query -W -f='\${Status} \${Version}' zabbix-release)\" = \"install ok installed $(dpkg-deb -f /tmp/${pkg} Version)\" && ${index_check}",
         # Команда и проверка используют возможности shell: && и подстановку команд.
         provider => shell,
         # Показываем предупреждения APT даже при нулевом коде завершения команды.
@@ -82,7 +87,4 @@ class repos::zabbix {
       raise('Unsupported OS')
     }
   }
-
-  # Агент ждёт завершения настройки репозитория, включая установку локального .repo.
-  Class['repos::zabbix'] -> Package <| title == 'zabbix-agent2' |>
 }
