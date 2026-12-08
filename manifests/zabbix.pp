@@ -21,10 +21,11 @@ class repos::zabbix {
     'Debian','Ubuntu': {
       $pkg = "zabbix-release_latest_${ver}+${os_lc}${release}_all.deb"
 
-      # Проверяем индекс main для нужного выпуска ОС. В новых deb URL содержит /stable/.
+      # APT сам читает адрес и параметры репозитория из файла пакета zabbix-release.
+      $apt_sources = '-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/zabbix.list -o Dir::Etc::sourceparts=-'
       $codename = $facts['os']['distro']['codename']
-      $repo_url = "https://repo.zabbix.com/zabbix/${ver}"
-      $index_check = "LC_ALL=C apt-cache policy | grep -F -e ' ${repo_url}/${os_lc} ${codename}/main ' -e ' ${repo_url}/stable/${os_lc} ${codename}/main ' >/dev/null"
+      # В выборке только zabbix.list: проверяем наличие индекса main для текущей ОС.
+      $index_check = "LC_ALL=C apt-cache ${apt_sources} policy | grep -F ' ${codename}/main ' >/dev/null"
 
       file { "/tmp/${pkg}":
         source => "puppet:///modules/repos/zabbix/${pkg}",
@@ -57,7 +58,12 @@ class repos::zabbix {
           source => "puppet:///modules/repos/zabbix/centos${release}.repo",
         }
       } else {
-        $pkg = "zabbix-release-latest-${ver}.el${release}.noarch.rpm"
+        # В имени RPM для SUSE используется суффикс sles, для RedHat и CentOS — el.
+        $rpm_dist = $os ? {
+          'SLES'  => 'sles',
+          default => 'el',
+        }
+        $pkg = "zabbix-release-latest-${ver}.${rpm_dist}${release}.noarch.rpm"
 
         file { '/etc/pki/rpm-gpg/RPM-GPG-KEY-ZABBIX-B5333005':
           ensure => file,
