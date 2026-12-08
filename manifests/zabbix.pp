@@ -30,10 +30,14 @@ class repos::zabbix {
       }
 
       $codename = $facts['os']['distro']['codename']
-      # Берём адрес основного репозитория из поставляемого deb: на узле APT может читать .sources.
-      $repo_uri = "dpkg-deb --fsys-tarfile /tmp/${pkg} | tar -xO ./etc/apt/sources.list.d/zabbix.list | awk '\$1 == \"deb\" { print \$2; exit }'"
-      # Сверяем адрес и выпуск в общем списке индексов, исключая совпадения с базовым Debian.
-      $index_check = "uri=\$(${repo_uri}) && test -n \"\$uri\" && LC_ALL=C apt-cache policy | grep -F \" \$uri ${codename}/main \" >/dev/null"
+      # Начиная с 7.2 основной индекс пакетов расположен в stable/.
+      $repo_base = "https://repo.zabbix.com/zabbix/${ver}"
+      $repo_uri = (versioncmp($ver, '7.2') < 0) ? {
+        true    => "${repo_base}/${os_lc}",
+        default => "${repo_base}/stable/${os_lc}",
+      }
+      # APT показывает активные индексы независимо от формата файлов источников.
+      $index_check = "LC_ALL=C apt-cache policy | grep -F ' ${repo_uri} ${codename}/main ' >/dev/null"
 
       file { "/tmp/${pkg}":
         source => "puppet:///modules/repos/zabbix/${pkg}",
