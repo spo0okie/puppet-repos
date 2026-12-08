@@ -21,6 +21,14 @@ class repos::zabbix {
     'Debian','Ubuntu': {
       $pkg = "zabbix-release_latest_${ver}+${os_lc}${release}_all.deb"
 
+      if versioncmp($ver, '7.0') >= 0 {
+        # В пакетах Zabbix 7.x отдельный список репозитория плагинов больше не поставляется.
+        file { '/etc/apt/sources.list.d/zabbix-agent2-plugins.list':
+          ensure => absent,
+          before => Exec['install_zabbix_repo'],
+        }
+      }
+
       # APT сам читает адрес и параметры репозитория из файла пакета zabbix-release.
       $apt_sources = '-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/zabbix.list -o Dir::Etc::sourceparts=-'
       $codename = $facts['os']['distro']['codename']
