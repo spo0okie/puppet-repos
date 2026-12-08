@@ -29,11 +29,11 @@ class repos::zabbix {
         }
       }
 
-      # APT сам читает адрес и параметры репозитория из файла пакета zabbix-release.
-      $apt_sources = '-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/zabbix.list -o Dir::Etc::sourceparts=-'
       $codename = $facts['os']['distro']['codename']
-      # В выборке только zabbix.list: проверяем наличие индекса main для текущей ОС.
-      $index_check = "LC_ALL=C apt-cache ${apt_sources} policy | grep -F ' ${codename}/main ' >/dev/null"
+      # Берём адрес основного репозитория из поставляемого deb: на узле APT может читать .sources.
+      $repo_uri = "dpkg-deb --fsys-tarfile /tmp/${pkg} | tar -xO ./etc/apt/sources.list.d/zabbix.list | awk '\$1 == \"deb\" { print \$2; exit }'"
+      # Сверяем адрес и выпуск в общем списке индексов, исключая совпадения с базовым Debian.
+      $index_check = "uri=\$(${repo_uri}) && test -n \"\$uri\" && LC_ALL=C apt-cache policy | grep -F \" \$uri ${codename}/main \" >/dev/null"
 
       file { "/tmp/${pkg}":
         source => "puppet:///modules/repos/zabbix/${pkg}",
